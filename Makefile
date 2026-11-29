@@ -5,6 +5,7 @@ CFLAGS := -std=c11 -Wall -Wextra -Wpedantic
 TARGET := build/simulador
 TEST_TARGET := build/test_disco
 TEST_CONTIGUA := build/test_contigua
+TEST_ENLAZADA := build/test_enlazada
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(patsubst src/%.c,build/%.o,$(SOURCES))
 DEPS := $(OBJECTS:.o=.d)
@@ -31,11 +32,15 @@ $(TEST_TARGET): tests/test_disco.c build/disco.o include/disco.h | build
 $(TEST_CONTIGUA): tests/test_contigua.c build/archivo.o build/contigua.o build/disco.o include/archivo.h include/contigua.h include/disco.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/test_contigua.c build/archivo.o build/contigua.o build/disco.o $(LDLIBS) -o $@
 
-test: $(TEST_TARGET) $(TEST_CONTIGUA)
+$(TEST_ENLAZADA): tests/test_enlazada.c build/archivo.o build/contigua.o build/enlazada.o build/disco.o include/archivo.h include/contigua.h include/enlazada.h include/disco.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/test_enlazada.c build/archivo.o build/contigua.o build/enlazada.o build/disco.o $(LDLIBS) -o $@
+
+test: $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA)
 	./$(TEST_TARGET)
 	./$(TEST_CONTIGUA)
+	./$(TEST_ENLAZADA)
 
 clean:
-	rm -f build/*.o build/*.d $(TARGET) $(TEST_TARGET) $(TEST_CONTIGUA)
+	rm -f build/*.o build/*.d $(TARGET) $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA)
 
 -include $(DEPS)
