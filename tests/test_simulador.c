@@ -1,8 +1,15 @@
+/*
+ * TEST_SIMULADOR.C - Prueba el reloj sin esperar segundos reales.
+ * La funcion simulador_procesar_segundo avanza un segundo simulado
+ * y asi podemos revisar que pasa exactamente en t=2, t=30 o t=35.
+ */
+
 #include "simulador.h"
 
 #include <assert.h>
 #include <stdio.h>
 
+/* Crea una configuracion pequeña y repetible para cada prueba. */
 static Configuracion configurar(MecanismoAsignacion mecanismo,
                                 uint64_t minimo, uint64_t maximo) {
     return (Configuracion){
@@ -14,6 +21,7 @@ static Configuracion configurar(MecanismoAsignacion mecanismo,
     };
 }
 
+/* Avanza el reloj virtual y cuenta los eventos de 30 y 35 segundos. */
 static void probar_eventos(MecanismoAsignacion mecanismo) {
     Disco disco = {0};
     Configuracion configuracion = configurar(mecanismo, 8, 8);
@@ -50,6 +58,7 @@ static void probar_eventos(MecanismoAsignacion mecanismo) {
     disco_destruir(&disco);
 }
 
+/* Cuando se llena el disco, la simulacion debe terminar. */
 static void probar_disco_lleno(void) {
     Disco disco = {0};
     Configuracion configuracion = configurar(ASIGNACION_CONTIGUA, 2048, 2048);
@@ -70,6 +79,7 @@ static void probar_disco_lleno(void) {
     disco_destruir(&disco);
 }
 
+/* Aunque haya bloques libres, pueden estar demasiado separados. */
 static void probar_fragmentacion_externa(void) {
     Disco disco = {0};
     /* 1 MB / 256 KB = 4 bloques. Libres: 0 y 2, separados. */
@@ -96,6 +106,7 @@ static void probar_fragmentacion_externa(void) {
     disco_destruir(&disco);
 }
 
+/* En enlazada e indexada tambien se reserva espacio de metadatos. */
 static void probar_sobrecostos_de_metadatos(MecanismoAsignacion mecanismo) {
     Disco disco = {0};
     assert(disco_inicializar(&disco, 1, 256));
@@ -117,6 +128,7 @@ static void probar_sobrecostos_de_metadatos(MecanismoAsignacion mecanismo) {
     disco_destruir(&disco);
 }
 
+/* Ejecutar todas las comprobaciones del modulo. */
 int main(void) {
     probar_eventos(ASIGNACION_CONTIGUA);
     probar_eventos(ASIGNACION_ENLAZADA);

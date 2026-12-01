@@ -1,3 +1,8 @@
+/*
+ * INDEXADA.H - Funciones para guardar datos y bloques indice.
+ * Un bloque indice tiene direcciones que llevan a bloques de datos.
+ */
+
 #ifndef INDEXADA_H
 #define INDEXADA_H
 

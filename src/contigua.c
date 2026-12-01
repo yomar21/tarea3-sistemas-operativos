@@ -1,3 +1,9 @@
+/*
+ * CONTIGUA.C - Un archivo usa casillas vecinas.
+ * Por ejemplo, si necesita tres bloques, puede usar [5, 6, 7],
+ * pero NO [5, 7, 9]. Si no hay una fila suficientemente larga, falla.
+ */
+
 #include "contigua.h"
 
 #include <stddef.h>
@@ -11,6 +17,7 @@ bool contigua_crear(Disco *disco, Archivo *archivo, uint64_t id,
     }
 
     /* Division con redondeo hacia arriba sin sumar y desbordar. */
+    /* Ejemplo: un archivo de 10 KB en bloques de 4 KB necesita 3 bloques. */
     uint64_t bloques = tamano_kb / disco->tamano_bloque_kb;
     if (tamano_kb % disco->tamano_bloque_kb != 0) {
         ++bloques;
@@ -21,6 +28,7 @@ bool contigua_crear(Disco *disco, Archivo *archivo, uint64_t id,
     }
 
     /* First fit: elegir el primer tramo de longitud suficiente. */
+    /* Avanzamos por el disco hasta encontrar suficientes casillas libres juntas. */
     size_t consecutivos = 0;
     size_t inicio = 0;
     bool encontrado = false;
@@ -47,6 +55,7 @@ bool contigua_crear(Disco *disco, Archivo *archivo, uint64_t id,
         return false;
     }
 
+    /* Ocupamos ese tramo y anotamos cada numero de bloque en el archivo. */
     for (size_t i = 0; i < (size_t)bloques; ++i) {
         size_t fisico = inicio + i;
         if (!disco_ocupar_bloque(disco, fisico)) {
@@ -62,6 +71,7 @@ bool contigua_crear(Disco *disco, Archivo *archivo, uint64_t id,
     return true;
 }
 
+/* Antes de borrar, comprobamos que los bloques sigan ocupados y juntos. */
 bool contigua_eliminar(Disco *disco, Archivo *archivo) {
     if (disco == NULL || disco->ocupados == NULL || archivo == NULL ||
         archivo->bloques_datos == NULL || archivo->cantidad_bloques_datos == 0 ||
@@ -85,6 +95,7 @@ bool contigua_eliminar(Disco *disco, Archivo *archivo) {
     return true;
 }
 
+/* Dividir la posicion logica por el tamaño del bloque dice cual buscar. */
 bool contigua_acceder(const Disco *disco, const Archivo *archivo,
                      uint64_t posicion_kb, size_t *bloque_fisico,
                      size_t *cantidad_accesos) {
@@ -109,6 +120,7 @@ bool contigua_acceder(const Disco *disco, const Archivo *archivo,
     return true;
 }
 
+/* Ejemplo: 10 libres en total, pero el tramo mayor tiene 6: fragmentacion = 4. */
 size_t contigua_fragmentacion_externa_bloques(const Disco *disco) {
     if (disco == NULL || disco->ocupados == NULL) {
         return 0;

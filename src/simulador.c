@@ -1,3 +1,13 @@
+/*
+ * SIMULADOR.C - El "director" que coordina el programa.
+ * Cada segundo decide si toca crear, consultar o borrar un archivo.
+ * No asigna bloques por su cuenta: llama al mecanismo elegido.
+ *
+ * Para seguir el recorrido del codigo, lea en este orden:
+ * simulador_procesar_segundo -> crear_archivo/acceder_archivo/eliminar_archivo
+ * -> crear_segun_mecanismo/acceder_segun_mecanismo/eliminar_segun_mecanismo.
+ */
+
 #define _POSIX_C_SOURCE 200809L
 #include "simulador.h"
 
@@ -21,11 +31,13 @@ static uint64_t siguiente_aleatorio(Simulador *simulador) {
     return x * UINT64_C(2685821657736338717);
 }
 
+/* Elegir un tamaño o posicion dentro del rango dado, incluidos los extremos. */
 static uint64_t entero_aleatorio(Simulador *simulador, uint64_t minimo,
                                  uint64_t maximo) {
     return minimo + siguiente_aleatorio(simulador) % (maximo - minimo + 1);
 }
 
+/* La opcion elegida determina a que modulo pedirle que reserve bloques. */
 static bool crear_segun_mecanismo(Simulador *sim, Archivo *archivo,
                                   uint64_t id, uint64_t tamano) {
     switch (sim->configuracion.mecanismo) {
@@ -39,6 +51,7 @@ static bool crear_segun_mecanismo(Simulador *sim, Archivo *archivo,
     return false;
 }
 
+/* Borrar siempre con el mismo metodo con el que se creo el archivo. */
 static bool eliminar_segun_mecanismo(Simulador *sim, Archivo *archivo) {
     switch (sim->configuracion.mecanismo) {
         case ASIGNACION_CONTIGUA:
@@ -51,6 +64,7 @@ static bool eliminar_segun_mecanismo(Simulador *sim, Archivo *archivo) {
     return false;
 }
 
+/* Cada algoritmo sabe calcular su bloque fisico y su costo de acceso. */
 static bool acceder_segun_mecanismo(Simulador *sim, const Archivo *archivo,
                                     uint64_t posicion_kb, size_t *fisico,
                                     size_t *accesos) {
@@ -65,10 +79,12 @@ static bool acceder_segun_mecanismo(Simulador *sim, const Archivo *archivo,
     return false;
 }
 
+/* Anotar el espacio libre que esta fuera del tramo libre mas largo. */
 static void registrar_fragmentacion(Simulador *sim) {
     sim->fragmentacion_actual = contigua_fragmentacion_externa_bloques(sim->disco);
 }
 
+/* Mostrar los numeros de bloques en pantalla para seguir cada archivo. */
 static void mostrar_bloques(FILE *salida, const char *nombre,
                             const size_t *bloques, size_t cantidad) {
     fprintf(salida, "    %s (%zu): [", nombre, cantidad);
@@ -79,10 +95,12 @@ static void mostrar_bloques(FILE *salida, const char *nombre,
 }
 
 /* Distingue el motivo de un fallo segun la capacidad efectiva del metodo. */
+/* Si falla crear un archivo, explicar por que: espacio o fragmentacion. */
 static MotivoFin clasificar_fallo(const Simulador *sim, uint64_t tamano_kb) {
     uint64_t bloque_kb = sim->disco->tamano_bloque_kb;
     size_t libres = sim->disco->bloques_libres;
     uint64_t datos = tamano_kb / bloque_kb + (tamano_kb % bloque_kb != 0);
+    /* En contigua no basta con tener espacio: debe estar todo junto. */
     if (sim->configuracion.mecanismo == ASIGNACION_CONTIGUA) {
         if (datos > libres) {
             return SIMULACION_SIN_ESPACIO;
@@ -122,6 +140,7 @@ static MotivoFin clasificar_fallo(const Simulador *sim, uint64_t tamano_kb) {
     return SIMULACION_ERROR;
 }
 
+/* Si se llena la lista de archivos activos, hacerla mas grande en RAM. */
 static bool asegurar_capacidad(Simulador *sim) {
     if (sim->cantidad_activos < sim->capacidad_archivos) {
         return true;
@@ -141,6 +160,7 @@ static bool asegurar_capacidad(Simulador *sim) {
     return true;
 }
 
+/* Elegir tamaño aleatorio, reservar bloques y añadir el archivo a la lista. */
 static bool crear_archivo(Simulador *sim, uint64_t segundo) {
     uint64_t tamano = entero_aleatorio(sim,
                                       sim->configuracion.tamano_min_archivo_kb,
@@ -159,6 +179,7 @@ static bool crear_archivo(Simulador *sim, uint64_t segundo) {
         }
         return false;
     }
+    /* Solo ahora el nuevo archivo pasa a formar parte de los activos. */
     sim->archivos[sim->cantidad_activos++] = nuevo;
     ++sim->siguiente_id;
     ++sim->creados;
@@ -176,6 +197,7 @@ static bool crear_archivo(Simulador *sim, uint64_t segundo) {
     return true;
 }
 
+/* Elegir archivo y posicion al azar para simular una lectura. */
 static bool acceder_archivo(Simulador *sim, uint64_t segundo) {
     if (sim->cantidad_activos == 0) {
         if (sim->salida != NULL) {
@@ -192,6 +214,7 @@ static bool acceder_archivo(Simulador *sim, uint64_t segundo) {
         sim->motivo_fin = SIMULACION_ERROR;
         return false;
     }
+    /* Guardar los accesos para calcular el promedio al final. */
     ++sim->accesos_realizados;
     sim->suma_accesos += accesos;
     if (sim->salida != NULL) {
@@ -202,6 +225,7 @@ static bool acceder_archivo(Simulador *sim, uint64_t segundo) {
     return true;
 }
 
+/* Elegir archivo al azar, liberar sus bloques y sacarlo de la lista. */
 static bool eliminar_archivo(Simulador *sim, uint64_t segundo) {
     if (sim->cantidad_activos == 0) {
         if (sim->salida != NULL) {
@@ -217,6 +241,7 @@ static bool eliminar_archivo(Simulador *sim, uint64_t segundo) {
         sim->motivo_fin = SIMULACION_ERROR;
         return false;
     }
+    /* Rellenar el hueco con el ultimo archivo: no importa el orden de la lista. */
     size_t ultimo = sim->cantidad_activos - 1;
     if (indice != ultimo) {
         sim->archivos[indice] = sim->archivos[ultimo];
@@ -232,6 +257,7 @@ static bool eliminar_archivo(Simulador *sim, uint64_t segundo) {
     return true;
 }
 
+/* Guardar opciones, disco y semilla aleatoria antes de empezar. */
 bool simulador_inicializar(Simulador *sim, Disco *disco,
                           const Configuracion *configuracion,
                           uint64_t semilla, FILE *salida) {
@@ -257,6 +283,7 @@ bool simulador_inicializar(Simulador *sim, Disco *disco,
     return true;
 }
 
+/* Cada llamada representa UN segundo; esto permite probar sin esperas reales. */
 bool simulador_procesar_segundo(Simulador *sim, uint64_t segundo) {
     if (sim == NULL || sim->disco == NULL || sim->motivo_fin != SIMULACION_EN_CURSO ||
         segundo == 0 || segundo != sim->ultimo_segundo + 1) {
@@ -266,9 +293,11 @@ bool simulador_procesar_segundo(Simulador *sim, uint64_t segundo) {
         return false;
     }
     sim->ultimo_segundo = segundo;
+    /* 2, 4, 6, ...: se intenta crear un archivo cada dos segundos. */
     if (segundo % 2 == 0 && !crear_archivo(sim, segundo)) {
         return false;
     }
+    /* 30, 35, 40, ...: ahora tambien hay consultas y eliminaciones. */
     if (segundo >= 30 && segundo % 5 == 0) {
         /* Primero consultar, luego eliminar: incluso con un solo archivo
          * ambos eventos ocurren en el segundo programado. */
@@ -286,6 +315,7 @@ bool simulador_procesar_segundo(Simulador *sim, uint64_t segundo) {
     return true;
 }
 
+/* En ejecucion normal esperamos un segundo real por cada segundo simulado. */
 bool simulador_ejecutar(Simulador *sim) {
     if (sim == NULL || sim->disco == NULL || sim->motivo_fin != SIMULACION_EN_CURSO) {
         return false;
@@ -295,6 +325,7 @@ bool simulador_ejecutar(Simulador *sim) {
         fflush(sim->salida);
     }
     while (sim->motivo_fin == SIMULACION_EN_CURSO) {
+        /* nanosleep realiza la pausa; EINTR significa que fue interrumpida. */
         struct timespec espera = { .tv_sec = 1, .tv_nsec = 0 };
         while (nanosleep(&espera, &espera) == -1) {
             if (errno != EINTR) {
@@ -313,6 +344,7 @@ bool simulador_ejecutar(Simulador *sim) {
     return sim->motivo_fin != SIMULACION_ERROR;
 }
 
+/* Al terminar, reunir contadores y mostrar un resumen legible. */
 void simulador_mostrar_estadisticas(const Simulador *sim) {
     if (sim == NULL || sim->disco == NULL || sim->salida == NULL) {
         return;
@@ -347,6 +379,7 @@ void simulador_mostrar_estadisticas(const Simulador *sim) {
             sim->accesos_realizados, promedio);
 }
 
+/* Limpiar archivos activos, su memoria y el arreglo de archivos. */
 void simulador_destruir(Simulador *sim) {
     if (sim == NULL) {
         return;

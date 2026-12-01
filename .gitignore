@@ -1,3 +1,7 @@
+# No subir los ejecutables y archivos temporales de compilacion.
+# Solo subimos el codigo fuente, pruebas y documentacion.
+
+
 /build/
 *.o
 

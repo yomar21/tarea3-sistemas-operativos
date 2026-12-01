@@ -1,3 +1,9 @@
+/*
+ * CONFIGURACION.C - Preguntas que aparecen al iniciar el programa.
+ * Esta parte comprueba las respuestas antes de construir el disco.
+ * Asi evitamos empezar una simulacion con tamanos imposibles.
+ */
+
 #include "configuracion.h"
 
 #include <ctype.h>
@@ -9,10 +15,12 @@
 
 #define KB_POR_MB UINT64_C(1024)
 
+/* Preguntar hasta recibir un numero valido o hasta que se cierre la entrada. */
 static bool leer_entero(const char *mensaje, uint64_t minimo,
                         uint64_t maximo, uint64_t *resultado) {
     char linea[128];
 
+    /* Este ciclo se repite si la persona escribe letras o valores fuera de rango. */
     for (;;) {
         fputs(mensaje, stdout);
         fflush(stdout);
@@ -33,11 +41,13 @@ static bool leer_entero(const char *mensaje, uint64_t minimo,
             continue;
         }
 
+        /* Saltar espacios al comienzo, por ejemplo antes de "  4". */
         char *inicio = linea;
         while (isspace((unsigned char)*inicio)) {
             ++inicio;
         }
 
+        /* strtoumax convierte el texto a numero solo cuando empieza con un digito. */
         if (isdigit((unsigned char)*inicio)) {
             char *fin;
             errno = 0;
@@ -60,6 +70,7 @@ static bool leer_entero(const char *mensaje, uint64_t minimo,
     }
 }
 
+/* Guardamos primero las respuestas en "nueva" y confirmamos solo al final. */
 bool configuracion_leer(Configuracion *configuracion) {
     if (configuracion == NULL) {
         return false;
@@ -73,6 +84,7 @@ bool configuracion_leer(Configuracion *configuracion) {
         return false;
     }
 
+    /* Como el disco esta en MB, lo convertimos a KB para comparar tamaños. */
     uint64_t capacidad_kb = nueva.tamano_disco_mb * KB_POR_MB;
     if (!leer_entero("Tamano del bloque (KB): ", 1, capacidad_kb,
                      &nueva.tamano_bloque_kb)) {

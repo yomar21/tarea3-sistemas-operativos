@@ -1,3 +1,10 @@
+/*
+ * ENLAZADA.C - Un archivo puede ocupar casillas separadas.
+ * La lista de bloques recuerda el orden de la cadena: [2, 9, 5]
+ * significa que despues del bloque 2 viene el 9 y luego el 5.
+ * Cada bloque reserva 4 bytes para el puntero al siguiente.
+ */
+
 #include "enlazada.h"
 
 #include <stddef.h>
@@ -5,6 +12,7 @@
 #define BYTES_POR_KB UINT64_C(1024)
 
 /* Evita desbordamientos al convertir KB a bytes. */
+/* Calcular espacio util: a cada bloque le quitamos 4 bytes del puntero. */
 static bool calcular_bloques(const Disco *disco, uint64_t tamano_kb,
                              size_t *necesarios, uint64_t *bytes_utiles) {
     if (disco == NULL || disco->ocupados == NULL || necesarios == NULL ||
@@ -19,6 +27,7 @@ static bool calcular_bloques(const Disco *disco, uint64_t tamano_kb,
         return false;
     }
     uint64_t utiles = capacidad - ENLAZADA_BYTES_PUNTERO;
+    /* Un bloque de 4096 bytes guarda 4092 bytes de datos y 4 de puntero. */
     uint64_t bytes_archivo = tamano_kb * BYTES_POR_KB;
     uint64_t bloques = bytes_archivo / utiles;
     if (bytes_archivo % utiles != 0) {
@@ -33,6 +42,7 @@ static bool calcular_bloques(const Disco *disco, uint64_t tamano_kb,
     return true;
 }
 
+/* Elegimos los primeros bloques libres, aunque esten lejos entre si. */
 bool enlazada_crear(Disco *disco, Archivo *archivo, uint64_t id,
                     uint64_t tamano_kb) {
     if (archivo == NULL || id == 0) {
@@ -51,6 +61,7 @@ bool enlazada_crear(Disco *disco, Archivo *archivo, uint64_t id,
         return false;
     }
 
+    /* La lista del archivo guarda el orden de la cadena que estamos armando. */
     size_t asignados = 0;
     for (size_t fisico = 0; fisico < disco->cantidad_bloques &&
                              asignados < cantidad; ++fisico) {
@@ -74,6 +85,7 @@ bool enlazada_crear(Disco *disco, Archivo *archivo, uint64_t id,
     return true;
 }
 
+/* Revisamos toda la cadena para no liberar dos veces un mismo bloque. */
 bool enlazada_eliminar(Disco *disco, Archivo *archivo) {
     if (disco == NULL || disco->ocupados == NULL || archivo == NULL ||
         archivo->bloques_datos == NULL || archivo->cantidad_bloques_datos == 0 ||
@@ -101,6 +113,7 @@ bool enlazada_eliminar(Disco *disco, Archivo *archivo) {
     return true;
 }
 
+/* Para llegar al bloque 4 de la cadena, hay que visitar 1, 2, 3 y 4. */
 bool enlazada_acceder(const Disco *disco, const Archivo *archivo,
                       uint64_t posicion_kb, size_t *bloque_fisico,
                       size_t *cantidad_accesos) {

@@ -1,3 +1,8 @@
+/*
+ * TEST_INDEXADA.C - Comprueba que los indices ocupen bloques propios
+ * y permitan encontrar bloques de datos que no son consecutivos.
+ */
+
 #include "archivo.h"
 #include "contigua.h"
 #include "disco.h"
@@ -6,6 +11,7 @@
 #include <assert.h>
 #include <stdio.h>
 
+/* Revisa que se reserve un bloque indice ademas de los datos. */
 static void probar_bloque_indice_y_accesos(void) {
     Disco disco = {0};
     Archivo archivo = {0};
@@ -30,6 +36,7 @@ static void probar_bloque_indice_y_accesos(void) {
     disco_destruir(&disco);
 }
 
+/* Un archivo grande puede necesitar mas de un bloque indice. */
 static void probar_varios_bloques_indice(void) {
     Disco disco = {0};
     Archivo archivo = {0};
@@ -51,6 +58,7 @@ static void probar_varios_bloques_indice(void) {
     disco_destruir(&disco);
 }
 
+/* Reutiliza espacios separados para guardar indices y datos. */
 static void probar_fragmentacion_y_reutilizacion(void) {
     Disco disco = {0};
     Archivo ocupados[8] = {{0}};
@@ -81,6 +89,7 @@ static void probar_fragmentacion_y_reutilizacion(void) {
     disco_destruir(&disco);
 }
 
+/* Los errores deben dejar el disco exactamente como estaba. */
 static void probar_errores_y_estado_inmutable(void) {
     Disco disco = {0};
     Archivo archivo = {0};
@@ -109,6 +118,7 @@ static void probar_errores_y_estado_inmutable(void) {
     disco_destruir(&disco);
 }
 
+/* Ejecutar todas las comprobaciones del modulo. */
 int main(void) {
     probar_bloque_indice_y_accesos();
     probar_varios_bloques_indice();

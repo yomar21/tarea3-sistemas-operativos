@@ -1,3 +1,8 @@
+/*
+ * CONTIGUA.H - Funciones para crear, consultar o borrar archivos
+ * cuando sus bloques deben quedar uno al lado del otro.
+ */
+
 #ifndef CONTIGUA_H
 #define CONTIGUA_H
 

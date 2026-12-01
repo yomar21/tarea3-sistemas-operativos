@@ -1,15 +1,22 @@
+/*
+ * CONFIGURACION.H - Guarda las opciones que escribe la persona.
+ * El numero de mecanismo decide cual de los tres algoritmos se usa.
+ */
+
 #ifndef CONFIGURACION_H
 #define CONFIGURACION_H
 
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Estos numeros son las opciones que la persona elige en pantalla. */
 typedef enum {
     ASIGNACION_CONTIGUA = 1,
     ASIGNACION_ENLAZADA = 2,
     ASIGNACION_INDEXADA = 3
 } MecanismoAsignacion;
 
+/* Todas las opciones de entrada, reunidas en un solo objeto. */
 typedef struct {
     uint64_t tamano_disco_mb;
     uint64_t tamano_bloque_kb;

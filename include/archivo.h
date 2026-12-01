@@ -1,3 +1,8 @@
+/*
+ * ARCHIVO.H - Define la "ficha" que describe un archivo virtual.
+ * Los .h dicen que datos y funciones existen; el codigo va en los .c.
+ */
+
 #ifndef ARCHIVO_H
 #define ARCHIVO_H
 
@@ -15,12 +20,12 @@
  * El contenido de los archivos NO se almacena en memoria ni en el disco.
  */
 typedef struct {
-    uint64_t id;
-    uint64_t tamano_kb;
+    uint64_t id;                       /* Numero unico del archivo: 1, 2, 3... */
+    uint64_t tamano_kb;                /* Lo que pesa el archivo en KB. */
     size_t cantidad_bloques_datos;
-    size_t *bloques_datos;
+    size_t *bloques_datos;             /* Lista de casillas donde estan sus datos. */
     size_t cantidad_bloques_indice;
-    size_t *bloques_indice;
+    size_t *bloques_indice;            /* Casillas indice (solo si es indexado). */
 } Archivo;
 
 /*

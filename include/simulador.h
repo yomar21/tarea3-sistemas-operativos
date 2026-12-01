@@ -1,3 +1,9 @@
+/*
+ * SIMULADOR.H - Estado de toda la simulacion.
+ * Aqui guardamos los archivos vivos, el segundo actual y los contadores
+ * que luego aparecen en las estadisticas finales.
+ */
+
 #ifndef SIMULADOR_H
 #define SIMULADOR_H
 
@@ -10,6 +16,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/* Motivo por el que se detuvo el programa. */
 typedef enum {
     SIMULACION_EN_CURSO = 0,
     SIMULACION_SIN_ESPACIO,
@@ -23,13 +30,13 @@ typedef struct {
     Archivo *archivos;              /* Solo archivos activos. */
     size_t cantidad_activos;
     size_t capacidad_archivos;
-    uint64_t siguiente_id;
+    uint64_t siguiente_id;           /* Proximo numero de archivo al crear. */
     uint64_t estado_aleatorio;
-    uint64_t ultimo_segundo;
-    uint64_t creados;
-    uint64_t eliminados;
+    uint64_t ultimo_segundo;         /* Ultimo segundo que ya se proceso. */
+    uint64_t creados;                /* Total historico, incluidos los borrados. */
+    uint64_t eliminados;             /* Cantidad borrada desde el inicio. */
     uint64_t accesos_realizados;
-    uint64_t suma_accesos;
+    uint64_t suma_accesos;           /* Suma para calcular el promedio. */
     size_t fragmentacion_actual;    /* Bloques libres fuera del mayor tramo. */
     MotivoFin motivo_fin;
     FILE *salida;                   /* NULL silencia la salida (pruebas). */

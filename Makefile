@@ -1,3 +1,9 @@
+# MAKEFILE - Instrucciones para compilar el proyecto en Linux/WSL.
+# make compila, make run ejecuta, make test comprueba, make clean limpia.
+# Cuando se agregue un archivo src/*.c se compila automaticamente;
+# si se agrega un test nuevo, hay que agregarle una regla y sumarlo a test.
+
+
 CC := cc
 CPPFLAGS := -Iinclude
 CFLAGS := -std=c11 -Wall -Wextra -Wpedantic

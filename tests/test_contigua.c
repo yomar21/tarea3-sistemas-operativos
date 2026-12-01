@@ -1,3 +1,8 @@
+/*
+ * TEST_CONTIGUA.C - Comprueba que un archivo use bloques seguidos,
+ * que se pueda consultar y que al borrarlo libere todo su espacio.
+ */
+
 #include "archivo.h"
 #include "contigua.h"
 #include "disco.h"
@@ -5,6 +10,7 @@
 #include <assert.h>
 #include <stdio.h>
 
+/* Busca espacio seguido, consulta datos y libera al borrar. */
 static void probar_creacion_acceso_y_eliminacion(void) {
     Disco disco = {0};
     Archivo a = {0};
@@ -45,6 +51,7 @@ static void probar_creacion_acceso_y_eliminacion(void) {
     disco_destruir(&disco);
 }
 
+/* Comprueba que los huecos separados impidan la asignacion contigua. */
 static void probar_fragmentacion(void) {
     Disco disco = {0};
     Archivo archivos[4] = {{0}};
@@ -74,6 +81,7 @@ static void probar_fragmentacion(void) {
     disco_destruir(&disco);
 }
 
+/* Comprueba entradas incorrectas y que un fallo no ocupe bloques. */
 static void probar_parametros_invalidos(void) {
     Disco disco = {0};
     Archivo archivo = {0};
@@ -92,6 +100,7 @@ static void probar_parametros_invalidos(void) {
     archivo_destruir(&archivo);
 }
 
+/* Ejecutar todas las comprobaciones del modulo. */
 int main(void) {
     probar_creacion_acceso_y_eliminacion();
     probar_fragmentacion();

@@ -1,3 +1,9 @@
+/*
+ * INDEXADA.C - Algunas casillas son el "indice" del archivo.
+ * El indice sirve para encontrar los bloques de datos, aunque esten
+ * separados. Reservamos espacio real del disco tambien para el indice.
+ */
+
 #include "indexada.h"
 
 #include <stddef.h>
@@ -5,10 +11,12 @@
 #define BYTES_POR_KB UINT64_C(1024)
 
 /* Division entera redondeada hacia arriba, evitando sumas desbordadas. */
+/* Redondear hacia arriba: si sobra un poquito, hace falta otro bloque. */
 static uint64_t techo_division(uint64_t numerador, uint64_t divisor) {
     return numerador / divisor + (numerador % divisor != 0);
 }
 
+/* Calcular cuantos bloques seran datos y cuantos seran indices. */
 static bool calcular_cantidades(const Disco *disco, uint64_t tamano_kb,
                                size_t *datos, size_t *indices) {
     if (disco == NULL || disco->ocupados == NULL || datos == NULL ||
@@ -18,6 +26,7 @@ static bool calcular_cantidades(const Disco *disco, uint64_t tamano_kb,
     }
 
     uint64_t bytes_bloque = disco->tamano_bloque_kb * BYTES_POR_KB;
+    /* Ejemplo: un bloque de 4 KB admite 4096 / 4 = 1024 direcciones. */
     uint64_t punteros_por_indice = bytes_bloque / INDEXADA_BYTES_PUNTERO;
     if (punteros_por_indice == 0) {
         return false;
@@ -39,6 +48,7 @@ static bool calcular_cantidades(const Disco *disco, uint64_t tamano_kb,
     return true;
 }
 
+/* Guardar primero las direcciones de los bloques indice y luego las de datos. */
 bool indexada_crear(Disco *disco, Archivo *archivo, uint64_t id,
                     uint64_t tamano_kb) {
     if (archivo == NULL || id == 0) {
@@ -51,6 +61,7 @@ bool indexada_crear(Disco *disco, Archivo *archivo, uint64_t id,
         return false;
     }
 
+    /* Estos contadores permiten deshacer una asignacion si algo falla. */
     size_t reservados_indices = 0;
     size_t reservados_datos = 0;
     for (size_t fisico = 0; fisico < disco->cantidad_bloques; ++fisico) {
@@ -81,6 +92,7 @@ bool indexada_crear(Disco *disco, Archivo *archivo, uint64_t id,
     return false;
 }
 
+/* Liberamos tanto los bloques de datos como los que se usaron de indice. */
 bool indexada_eliminar(Disco *disco, Archivo *archivo) {
     if (disco == NULL || disco->ocupados == NULL || archivo == NULL ||
         archivo->bloques_datos == NULL || archivo->bloques_indice == NULL ||
@@ -124,6 +136,7 @@ bool indexada_eliminar(Disco *disco, Archivo *archivo) {
     return true;
 }
 
+/* Primero se consulta el indice correspondiente; luego el bloque de datos. */
 bool indexada_acceder(const Disco *disco, const Archivo *archivo,
                       uint64_t posicion_kb, size_t *bloque_fisico,
                       size_t *cantidad_accesos) {
@@ -142,6 +155,7 @@ bool indexada_acceder(const Disco *disco, const Archivo *archivo,
     if (capacidad_indice == 0) {
         return false;
     }
+    /* Pasar de KB del archivo a numero de bloque de datos. */
     uint64_t dato = posicion_kb / disco->tamano_bloque_kb;
     uint64_t indice = dato / capacidad_indice;
     if (dato >= archivo->cantidad_bloques_datos ||

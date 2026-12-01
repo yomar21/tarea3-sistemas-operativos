@@ -1,3 +1,8 @@
+/*
+ * DISCO.H - Describe las casillas de nuestro disco virtual.
+ * Ninguna funcion escribe archivos reales en el computador.
+ */
+
 #ifndef DISCO_H
 #define DISCO_H
 
@@ -10,9 +15,9 @@ typedef struct {
     uint64_t capacidad_kb;
     uint64_t tamano_bloque_kb;
     uint64_t sobrante_kb;
-    size_t cantidad_bloques;
-    size_t bloques_libres;
-    bool *ocupados;
+    size_t cantidad_bloques;           /* Numero total de casillas. */
+    size_t bloques_libres;             /* Casillas todavia disponibles. */
+    bool *ocupados;                    /* true = ocupado; false = libre. */
 } Disco;
 
 /*

@@ -1,3 +1,8 @@
+/*
+ * ENLAZADA.H - Funciones para guardar archivos en bloques separados.
+ * El orden se conserva en la lista de bloques del Archivo.
+ */
+
 #ifndef ENLAZADA_H
 #define ENLAZADA_H
 

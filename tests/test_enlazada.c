@@ -1,3 +1,8 @@
+/*
+ * TEST_ENLAZADA.C - Comprueba los punteros simulados, los accesos
+ * por recorrido de cadena y la reutilizacion de huecos del disco.
+ */
+
 #include "archivo.h"
 #include "contigua.h"
 #include "disco.h"
@@ -6,6 +11,7 @@
 #include <assert.h>
 #include <stdio.h>
 
+/* Cuenta el espacio perdido en punteros y los saltos al consultar. */
 static void probar_punteros_y_accesos(void) {
     Disco disco = {0};
     Archivo archivo = {0};
@@ -31,6 +37,7 @@ static void probar_punteros_y_accesos(void) {
     disco_destruir(&disco);
 }
 
+/* Usa huecos separados y revisa que puedan reutilizarse. */
 static void probar_bloques_no_consecutivos_y_reutilizacion(void) {
     Disco disco = {0};
     Archivo ocupados[4] = {{0}};
@@ -64,6 +71,7 @@ static void probar_bloques_no_consecutivos_y_reutilizacion(void) {
     disco_destruir(&disco);
 }
 
+/* Comprueba limites, errores y falta de capacidad. */
 static void probar_limites_y_fallos(void) {
     Disco disco = {0};
     Archivo archivo = {0};
@@ -90,6 +98,7 @@ static void probar_limites_y_fallos(void) {
     disco_destruir(&disco);
 }
 
+/* Ejecutar todas las comprobaciones del modulo. */
 int main(void) {
     probar_punteros_y_accesos();
     probar_bloques_no_consecutivos_y_reutilizacion();

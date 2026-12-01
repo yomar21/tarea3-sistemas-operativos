@@ -1,14 +1,22 @@
+/*
+ * DISCO.C - Un disco inventado, no un disco fisico.
+ * Imagine una fila de casillas: false significa libre y true ocupada.
+ * Aqui se administra esa fila y se cuenta cuanto espacio queda.
+ */
+
 #include "disco.h"
 
 #include <stdlib.h>
 
 #define KB_POR_MB UINT64_C(1024)
 
+/* No leer una casilla fuera del arreglo (ejemplo: la 256 en un disco de 256). */
 static bool indice_valido(const Disco *disco, size_t indice) {
     return disco != NULL && disco->ocupados != NULL &&
            indice < disco->cantidad_bloques;
 }
 
+/* Construimos el arreglo de casillas del disco usando memoria RAM. */
 bool disco_inicializar(Disco *disco, uint64_t tamano_disco_mb,
                        uint64_t tamano_bloque_kb) {
     if (disco == NULL || disco->ocupados != NULL || tamano_disco_mb == 0 ||
@@ -17,6 +25,7 @@ bool disco_inicializar(Disco *disco, uint64_t tamano_disco_mb,
     }
 
     uint64_t capacidad_kb = tamano_disco_mb * KB_POR_MB;
+    /* Ejemplo: 1024 KB / 4 KB por bloque = 256 bloques completos. */
     uint64_t cantidad = capacidad_kb / tamano_bloque_kb;
     if (cantidad == 0 || cantidad > SIZE_MAX / sizeof(bool)) {
         return false;
@@ -50,6 +59,7 @@ bool disco_bloque_libre(const Disco *disco, size_t indice) {
     return indice_valido(disco, indice) && !disco->ocupados[indice];
 }
 
+/* Ocupar una casilla libre y descontarla del total libre. */
 bool disco_ocupar_bloque(Disco *disco, size_t indice) {
     if (!disco_bloque_libre(disco, indice)) {
         return false;
@@ -60,6 +70,7 @@ bool disco_ocupar_bloque(Disco *disco, size_t indice) {
     return true;
 }
 
+/* Liberar una casilla usada y devolverla al total libre. */
 bool disco_liberar_bloque(Disco *disco, size_t indice) {
     if (!indice_valido(disco, indice) || !disco->ocupados[indice]) {
         return false;
@@ -70,6 +81,7 @@ bool disco_liberar_bloque(Disco *disco, size_t indice) {
     return true;
 }
 
+/* Bloques disponibles multiplicados por el tamaño de cada uno. */
 uint64_t disco_espacio_libre_kb(const Disco *disco) {
     if (disco == NULL || disco->ocupados == NULL) {
         return 0;

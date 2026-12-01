@@ -1,8 +1,15 @@
+/*
+ * TEST_DISCO.C - Pruebas simples del disco.
+ * assert(condicion) hace fallar la prueba si la condicion no se cumple.
+ * Por ejemplo, ocupar un bloque debe reducir el contador de libres.
+ */
+
 #include "disco.h"
 
 #include <assert.h>
 #include <stdio.h>
 
+/* Ocupa todo el disco, libera bloques y comprueba los contadores. */
 static void probar_ocupacion_y_liberacion(void) {
     Disco disco = {0};
     assert(disco_inicializar(&disco, 1, 4));
@@ -67,6 +74,7 @@ static void probar_ocupacion_y_liberacion(void) {
     disco_destruir(&disco);
 }
 
+/* Prueba el sobrante cuando el tamaño no divide justo al disco. */
 static void probar_sobrante_y_limites(void) {
     Disco disco = {0};
     assert(disco_inicializar(&disco, 1, 3));
@@ -98,6 +106,7 @@ static void probar_sobrante_y_limites(void) {
     disco_destruir(NULL);
 }
 
+/* Ejecutar todas las comprobaciones del modulo. */
 int main(void) {
     probar_ocupacion_y_liberacion();
     probar_sobrante_y_limites();
