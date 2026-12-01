@@ -14,6 +14,7 @@ TEST_CONTIGUA := build/test_contigua
 TEST_ENLAZADA := build/test_enlazada
 TEST_INDEXADA := build/test_indexada
 TEST_SIMULADOR := build/test_simulador
+TEST_INTEGRACION := build/test_integracion
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(patsubst src/%.c,build/%.o,$(SOURCES))
 DEPS := $(OBJECTS:.o=.d)
@@ -49,14 +50,19 @@ $(TEST_INDEXADA): tests/test_indexada.c build/archivo.o build/contigua.o build/i
 $(TEST_SIMULADOR): tests/test_simulador.c build/simulador.o build/archivo.o build/contigua.o build/enlazada.o build/indexada.o build/disco.o include/simulador.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/test_simulador.c build/simulador.o build/archivo.o build/contigua.o build/enlazada.o build/indexada.o build/disco.o $(LDLIBS) -o $@
 
-test: $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR)
+# Prueba de conjunto: combina los tres metodos con varias creaciones y borrados.
+$(TEST_INTEGRACION): tests/test_integracion.c build/simulador.o build/archivo.o build/contigua.o build/enlazada.o build/indexada.o build/disco.o include/simulador.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/test_integracion.c build/simulador.o build/archivo.o build/contigua.o build/enlazada.o build/indexada.o build/disco.o $(LDLIBS) -o $@
+
+test: $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR) $(TEST_INTEGRACION)
 	./$(TEST_TARGET)
 	./$(TEST_CONTIGUA)
 	./$(TEST_ENLAZADA)
 	./$(TEST_INDEXADA)
 	./$(TEST_SIMULADOR)
+	./$(TEST_INTEGRACION)
 
 clean:
-	rm -f build/*.o build/*.d $(TARGET) $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR)
+	rm -f build/*.o build/*.d $(TARGET) $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR) $(TEST_INTEGRACION)
 
 -include $(DEPS)
