@@ -1,9 +1,11 @@
 #include "configuracion.h"
 #include "disco.h"
+#include "simulador.h"
 
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 int main(void) {
     printf("Tarea 3 - Sistemas Operativos\n");
@@ -40,6 +42,17 @@ int main(void) {
     printf("Espacio disponible: %" PRIu64 " KB\n", disco_espacio_libre_kb(&disco));
     printf("Sobrante fuera de los bloques: %" PRIu64 " KB\n", disco.sobrante_kb);
 
+    Simulador simulador = {0};
+    if (!simulador_inicializar(&simulador, &disco, &configuracion,
+                              (uint64_t)time(NULL), stdout)) {
+        fputs("Error al inicializar la simulacion.\n", stderr);
+        disco_destruir(&disco);
+        return EXIT_FAILURE;
+    }
+
+    bool resultado = simulador_ejecutar(&simulador);
+    simulador_mostrar_estadisticas(&simulador);
+    simulador_destruir(&simulador);
     disco_destruir(&disco);
-    return EXIT_SUCCESS;
+    return resultado ? EXIT_SUCCESS : EXIT_FAILURE;
 }
