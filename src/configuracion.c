@@ -5,13 +5,13 @@
  */
 
 #include "configuracion.h"
+#include "disco.h"
 
 #include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #define KB_POR_MB UINT64_C(1024)
 
@@ -25,21 +25,34 @@ static bool leer_entero(const char *mensaje, uint64_t minimo,
         fputs(mensaje, stdout);
         fflush(stdout);
 
-        if (fgets(linea, sizeof linea, stdin) == NULL) {
+        /* Leer una linea completa, incluso si contiene caracteres NUL.
+         * Una entrada larga o invalida no se convierte en otra respuesta. */
+        size_t longitud = 0;
+        bool demasiado_larga = false;
+        bool contiene_nul = false;
+        int caracter;
+        while ((caracter = getchar()) != '\n' && caracter != EOF) {
+            if (caracter == '\0') {
+                contiene_nul = true;
+            }
+            if (longitud < sizeof linea - 1) {
+                linea[longitud++] = (char)caracter;
+            } else {
+                demasiado_larga = true;
+            }
+        }
+        if (ferror(stdin) || (caracter == EOF && longitud == 0)) {
             return false;
         }
-
-        /* Descartar el resto evita usarlo como respuesta del siguiente campo. */
-        if (strchr(linea, '\n') == NULL && strlen(linea) == sizeof linea - 1) {
-            int caracter;
-            while ((caracter = getchar()) != '\n' && caracter != EOF) {
-            }
-            if (ferror(stdin)) {
-                return false;
-            }
+        if (demasiado_larga) {
             puts("Entrada demasiado larga. Intente nuevamente.");
             continue;
         }
+        if (contiene_nul) {
+            puts("Entrada invalida. Intente nuevamente.");
+            continue;
+        }
+        linea[longitud] = '\0';
 
         /* Saltar espacios al comienzo, por ejemplo antes de "  4". */
         char *inicio = linea;
@@ -79,14 +92,21 @@ bool configuracion_leer(Configuracion *configuracion) {
     Configuracion nueva = {0};
     uint64_t opcion;
 
-    if (!leer_entero("Tamano del disco (MB): ", 1, UINT64_MAX / KB_POR_MB,
+    if (!leer_entero("Tamano del disco (MB): ", 1, DISCO_MAX_MB,
                      &nueva.tamano_disco_mb)) {
         return false;
     }
 
-    /* Como el disco esta en MB, lo convertimos a KB para comparar tamaños. */
+    /* Como el disco esta en MB, lo convertimos a KB para comparar tamanos. */
     uint64_t capacidad_kb = nueva.tamano_disco_mb * KB_POR_MB;
-    if (!leer_entero("Tamano del bloque (KB): ", 1, capacidad_kb,
+    /* Limitar la cantidad de bloques a las direcciones y la RAM representables. */
+    uint64_t max_bloques = DISCO_MAX_BLOQUES;
+    if (max_bloques > SIZE_MAX / sizeof(bool)) {
+        max_bloques = SIZE_MAX / sizeof(bool);
+    }
+    /* floor(capacidad / bloque) <= max_bloques. */
+    uint64_t bloque_minimo = capacidad_kb / (max_bloques + 1) + 1;
+    if (!leer_entero("Tamano del bloque (KB): ", bloque_minimo, capacidad_kb,
                      &nueva.tamano_bloque_kb)) {
         return false;
     }

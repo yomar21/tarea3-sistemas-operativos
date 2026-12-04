@@ -16,6 +16,17 @@ static uint64_t techo_division(uint64_t numerador, uint64_t divisor) {
     return numerador / divisor + (numerador % divisor != 0);
 }
 
+/* Una direccion por indice queda reservada para el enlace de la cadena. */
+uint64_t indexada_capacidad_datos(const Disco *disco) {
+    if (disco == NULL || disco->tamano_bloque_kb == 0 ||
+        disco->tamano_bloque_kb > UINT64_MAX / BYTES_POR_KB) {
+        return 0;
+    }
+    uint64_t direcciones = disco->tamano_bloque_kb * BYTES_POR_KB /
+                          INDEXADA_BYTES_PUNTERO;
+    return direcciones > 1 ? direcciones - 1 : 0;
+}
+
 /* Calcular cuantos bloques seran datos y cuantos seran indices. */
 static bool calcular_cantidades(const Disco *disco, uint64_t tamano_kb,
                                size_t *datos, size_t *indices) {
@@ -25,9 +36,8 @@ static bool calcular_cantidades(const Disco *disco, uint64_t tamano_kb,
         return false;
     }
 
-    uint64_t bytes_bloque = disco->tamano_bloque_kb * BYTES_POR_KB;
-    /* Ejemplo: un bloque de 4 KB admite 4096 / 4 = 1024 direcciones. */
-    uint64_t punteros_por_indice = bytes_bloque / INDEXADA_BYTES_PUNTERO;
+    /* 4 KB: 1024 direcciones, 1023 para datos y una para el enlace. */
+    uint64_t punteros_por_indice = indexada_capacidad_datos(disco);
     if (punteros_por_indice == 0) {
         return false;
     }
@@ -48,7 +58,8 @@ static bool calcular_cantidades(const Disco *disco, uint64_t tamano_kb,
     return true;
 }
 
-/* Guardar primero las direcciones de los bloques indice y luego las de datos. */
+/* Guardar primero los bloques indice y luego los de datos, siempre en
+ * orden fisico creciente (invariante que utiliza indexada_eliminar). */
 bool indexada_crear(Disco *disco, Archivo *archivo, uint64_t id,
                     uint64_t tamano_kb) {
     if (archivo == NULL || id == 0) {
@@ -101,28 +112,33 @@ bool indexada_eliminar(Disco *disco, Archivo *archivo) {
         return false;
     }
 
-    /* Validar todas las posiciones y que no se repitan entre si. */
+    /* La cantidad total de bloques no puede superar los ocupados. */
+    if (disco->bloques_libres > disco->cantidad_bloques) {
+        return false;
+    }
+    size_t ocupados = disco->cantidad_bloques - disco->bloques_libres;
+    if (archivo->cantidad_bloques_indice > ocupados ||
+        archivo->cantidad_bloques_datos > ocupados - archivo->cantidad_bloques_indice) {
+        return false;
+    }
+
+    /* La creacion recorre el disco en orden creciente, primero indices y
+     * luego datos. Validar ese orden detecta repetidos en ambos grupos
+     * sin ciclos anidados ni memoria adicional. No liberar hasta validar todo. */
+    size_t anterior = 0;
+    bool hay_anterior = false;
     for (size_t grupo = 0; grupo < 2; ++grupo) {
-        size_t *bloques = grupo == 0 ? archivo->bloques_indice : archivo->bloques_datos;
+        const size_t *bloques = grupo == 0 ? archivo->bloques_indice : archivo->bloques_datos;
         size_t cantidad = grupo == 0 ? archivo->cantidad_bloques_indice :
                                         archivo->cantidad_bloques_datos;
         for (size_t i = 0; i < cantidad; ++i) {
             size_t fisico = bloques[i];
-            if (fisico >= disco->cantidad_bloques || !disco->ocupados[fisico]) {
+            if (fisico >= disco->cantidad_bloques || !disco->ocupados[fisico] ||
+                (hay_anterior && fisico <= anterior)) {
                 return false;
             }
-            for (size_t j = 0; j < i; ++j) {
-                if (bloques[j] == fisico) {
-                    return false;
-                }
-            }
-            if (grupo == 1) {
-                for (size_t j = 0; j < archivo->cantidad_bloques_indice; ++j) {
-                    if (archivo->bloques_indice[j] == fisico) {
-                        return false;
-                    }
-                }
-            }
+            anterior = fisico;
+            hay_anterior = true;
         }
     }
 
@@ -136,10 +152,10 @@ bool indexada_eliminar(Disco *disco, Archivo *archivo) {
     return true;
 }
 
-/* Primero se consulta el indice correspondiente; luego el bloque de datos. */
-bool indexada_acceder(const Disco *disco, const Archivo *archivo,
-                      uint64_t posicion_kb, size_t *bloque_fisico,
-                      size_t *cantidad_accesos) {
+/* Recorrer la cadena de indices y consultar el bloque de datos. */
+bool indexada_acceder_detalle(const Disco *disco, const Archivo *archivo,
+                              uint64_t posicion_kb, size_t *bloque_fisico,
+                              size_t *cantidad_accesos, size_t *bloque_indice) {
     if (disco == NULL || disco->ocupados == NULL ||
         disco->tamano_bloque_kb == 0 ||
         disco->tamano_bloque_kb > UINT64_MAX / BYTES_POR_KB ||
@@ -150,8 +166,7 @@ bool indexada_acceder(const Disco *disco, const Archivo *archivo,
         posicion_kb >= archivo->tamano_kb) {
         return false;
     }
-    uint64_t capacidad_indice =
-        (disco->tamano_bloque_kb * BYTES_POR_KB) / INDEXADA_BYTES_PUNTERO;
+    uint64_t capacidad_indice = indexada_capacidad_datos(disco);
     if (capacidad_indice == 0) {
         return false;
     }
@@ -162,14 +177,36 @@ bool indexada_acceder(const Disco *disco, const Archivo *archivo,
         indice >= archivo->cantidad_bloques_indice) {
         return false;
     }
-    size_t bloque_indice = archivo->bloques_indice[(size_t)indice];
+    /* La lista representa los enlaces simulados, no un atajo en disco. */
+    if (indice > SIZE_MAX - 2) {
+        return false;
+    }
+    size_t ultimo_indice = 0;
+    for (size_t i = 0; i <= (size_t)indice; ++i) {
+        size_t fisico = archivo->bloques_indice[i];
+        if (fisico >= disco->cantidad_bloques || !disco->ocupados[fisico] ||
+            (i > 0 && fisico <= ultimo_indice)) {
+            return false;
+        }
+        ultimo_indice = fisico;
+    }
     size_t bloque_dato = archivo->bloques_datos[(size_t)dato];
-    if (bloque_indice >= disco->cantidad_bloques ||
-        bloque_dato >= disco->cantidad_bloques ||
-        !disco->ocupados[bloque_indice] || !disco->ocupados[bloque_dato]) {
+    if (bloque_dato >= disco->cantidad_bloques ||
+        !disco->ocupados[bloque_dato] || bloque_dato <= ultimo_indice) {
         return false;
     }
     *bloque_fisico = bloque_dato;
-    *cantidad_accesos = 2;
+    *cantidad_accesos = (size_t)indice + 2;
+    if (bloque_indice != NULL) {
+        *bloque_indice = ultimo_indice;
+    }
     return true;
+}
+
+/* Mantener la interfaz original para consultas que no necesitan el detalle. */
+bool indexada_acceder(const Disco *disco, const Archivo *archivo,
+                      uint64_t posicion_kb, size_t *bloque_fisico,
+                      size_t *cantidad_accesos) {
+    return indexada_acceder_detalle(disco, archivo, posicion_kb, bloque_fisico,
+                                  cantidad_accesos, NULL);
 }

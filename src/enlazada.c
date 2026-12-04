@@ -93,19 +93,44 @@ bool enlazada_eliminar(Disco *disco, Archivo *archivo) {
         return false;
     }
 
-    /* Validar toda la cadena antes de modificar el disco. */
+    /* La cantidad de bloques no puede superar los que estan ocupados. */
+    if (disco->bloques_libres > disco->cantidad_bloques ||
+        archivo->cantidad_bloques_datos >
+            disco->cantidad_bloques - disco->bloques_libres) {
+        return false;
+    }
+
+    /* La creacion recorre el disco en orden creciente. En ese caso basta
+     * revisar las posiciones vecinas para detectar bloques repetidos. */
+    bool ordenada = true;
     for (size_t i = 0; i < archivo->cantidad_bloques_datos; ++i) {
         size_t fisico = archivo->bloques_datos[i];
         if (fisico >= disco->cantidad_bloques || !disco->ocupados[fisico]) {
             return false;
         }
-        for (size_t j = 0; j < i; ++j) {
-            if (archivo->bloques_datos[j] == fisico) {
+        if (i > 0) {
+            if (fisico == archivo->bloques_datos[i - 1]) {
                 return false;
+            }
+            if (fisico < archivo->bloques_datos[i - 1]) {
+                ordenada = false;
             }
         }
     }
 
+    /* Una cadena enlazada tambien puede tener posiciones desordenadas.
+     * En ese caso revisar todos los pares, sin cambiar su orden logico. */
+    if (!ordenada) {
+        for (size_t i = 1; i < archivo->cantidad_bloques_datos; ++i) {
+            for (size_t j = 0; j < i; ++j) {
+                if (archivo->bloques_datos[j] == archivo->bloques_datos[i]) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    /* Solo despues de validar toda la cadena se liberan los bloques. */
     for (size_t i = 0; i < archivo->cantidad_bloques_datos; ++i) {
         disco_liberar_bloque(disco, archivo->bloques_datos[i]);
     }

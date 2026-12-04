@@ -4,9 +4,10 @@
 # si se agrega un test nuevo, hay que agregarle una regla y sumarlo a test.
 
 
-CC := cc
+CC := gcc
 CPPFLAGS := -Iinclude
-CFLAGS := -std=c11 -Wall -Wextra -Wpedantic
+CFLAGS := -std=c17 -Wall -Wextra -Wpedantic
+LDLIBS := -lpthread
 
 TARGET := build/simulador
 TEST_TARGET := build/test_disco
@@ -15,6 +16,8 @@ TEST_ENLAZADA := build/test_enlazada
 TEST_INDEXADA := build/test_indexada
 TEST_SIMULADOR := build/test_simulador
 TEST_INTEGRACION := build/test_integracion
+TEST_ARCHIVO := build/test_archivo
+TEST_CONFIGURACION := build/test_configuracion
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(patsubst src/%.c,build/%.o,$(SOURCES))
 DEPS := $(OBJECTS:.o=.d)
@@ -54,15 +57,23 @@ $(TEST_SIMULADOR): tests/test_simulador.c build/simulador.o build/archivo.o buil
 $(TEST_INTEGRACION): tests/test_integracion.c build/simulador.o build/archivo.o build/contigua.o build/enlazada.o build/indexada.o build/disco.o include/simulador.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/test_integracion.c build/simulador.o build/archivo.o build/contigua.o build/enlazada.o build/indexada.o build/disco.o $(LDLIBS) -o $@
 
-test: $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR) $(TEST_INTEGRACION)
+$(TEST_ARCHIVO): tests/test_archivo.c build/archivo.o include/archivo.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/test_archivo.c build/archivo.o $(LDLIBS) -o $@
+
+$(TEST_CONFIGURACION): tests/test_configuracion.c build/configuracion.o include/configuracion.h include/disco.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) tests/test_configuracion.c build/configuracion.o $(LDLIBS) -o $@
+
+test: $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR) $(TEST_INTEGRACION) $(TEST_ARCHIVO) $(TEST_CONFIGURACION)
 	./$(TEST_TARGET)
 	./$(TEST_CONTIGUA)
 	./$(TEST_ENLAZADA)
 	./$(TEST_INDEXADA)
 	./$(TEST_SIMULADOR)
 	./$(TEST_INTEGRACION)
+	./$(TEST_ARCHIVO)
+	./$(TEST_CONFIGURACION)
 
 clean:
-	rm -f build/*.o build/*.d $(TARGET) $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR) $(TEST_INTEGRACION)
+	rm -f build/*.o build/*.d $(TARGET) $(TEST_TARGET) $(TEST_CONTIGUA) $(TEST_ENLAZADA) $(TEST_INDEXADA) $(TEST_SIMULADOR) $(TEST_INTEGRACION) $(TEST_ARCHIVO) $(TEST_CONFIGURACION)
 
 -include $(DEPS)

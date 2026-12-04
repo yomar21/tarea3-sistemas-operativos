@@ -21,6 +21,8 @@
 #include <string.h>
 #include <time.h>
 
+#define KB_POR_MB UINT64_C(1024)
+
 /* Generador simple con estado propio: facilita reproducir las pruebas. */
 static uint64_t siguiente_aleatorio(Simulador *simulador) {
     uint64_t x = simulador->estado_aleatorio;
@@ -67,14 +69,15 @@ static bool eliminar_segun_mecanismo(Simulador *sim, Archivo *archivo) {
 /* Cada algoritmo sabe calcular su bloque fisico y su costo de acceso. */
 static bool acceder_segun_mecanismo(Simulador *sim, const Archivo *archivo,
                                     uint64_t posicion_kb, size_t *fisico,
-                                    size_t *accesos) {
+                                    size_t *accesos, size_t *bloque_indice) {
     switch (sim->configuracion.mecanismo) {
         case ASIGNACION_CONTIGUA:
             return contigua_acceder(sim->disco, archivo, posicion_kb, fisico, accesos);
         case ASIGNACION_ENLAZADA:
             return enlazada_acceder(sim->disco, archivo, posicion_kb, fisico, accesos);
         case ASIGNACION_INDEXADA:
-            return indexada_acceder(sim->disco, archivo, posicion_kb, fisico, accesos);
+            return indexada_acceder_detalle(sim->disco, archivo, posicion_kb,
+                                          fisico, accesos, bloque_indice);
     }
     return false;
 }
@@ -84,11 +87,19 @@ static void registrar_fragmentacion(Simulador *sim) {
     sim->fragmentacion_actual = contigua_fragmentacion_externa_bloques(sim->disco);
 }
 
-/* Mostrar los numeros de bloques en pantalla para seguir cada archivo. */
+/* Resumir listas largas; la lista completa sigue guardada en el archivo. */
 static void mostrar_bloques(FILE *salida, const char *nombre,
                             const size_t *bloques, size_t cantidad) {
+    const size_t extremo = 10;
+    const char *detalle = getenv("SIMULADOR_BLOQUES_COMPLETOS");
+    bool completa = detalle != NULL && strcmp(detalle, "1") == 0;
+
     fprintf(salida, "    %s (%zu): [", nombre, cantidad);
     for (size_t i = 0; i < cantidad; ++i) {
+        if (!completa && cantidad > 2 * extremo && i == extremo) {
+            fputs(", ...", salida);
+            i = cantidad - extremo;
+        }
         fprintf(salida, "%s%zu", i ? ", " : "", bloques[i]);
     }
     fputs("]\n", salida);
@@ -119,10 +130,10 @@ static MotivoFin clasificar_fallo(const Simulador *sim, uint64_t tamano_kb) {
         return SIMULACION_FRAGMENTACION;
     }
     if (sim->configuracion.mecanismo == ASIGNACION_INDEXADA) {
-        if (bloque_kb > UINT64_MAX / 1024) {
+        uint64_t por_indice = indexada_capacidad_datos(sim->disco);
+        if (por_indice == 0) {
             return SIMULACION_ERROR;
         }
-        uint64_t por_indice = bloque_kb * 1024 / INDEXADA_BYTES_PUNTERO;
         uint64_t indices = datos / por_indice + (datos % por_indice != 0);
         return datos > libres || indices > libres - datos ?
                SIMULACION_SIN_ESPACIO : SIMULACION_ERROR;
@@ -210,17 +221,29 @@ static bool acceder_archivo(Simulador *sim, uint64_t segundo) {
     uint64_t posicion = entero_aleatorio(sim, 0, archivo->tamano_kb - 1);
     size_t fisico = 0;
     size_t accesos = 0;
-    if (!acceder_segun_mecanismo(sim, archivo, posicion, &fisico, &accesos)) {
+    size_t bloque_indice = 0;
+    if (!acceder_segun_mecanismo(sim, archivo, posicion, &fisico, &accesos,
+                                &bloque_indice)) {
         sim->motivo_fin = SIMULACION_ERROR;
         return false;
     }
     /* Guardar los accesos para calcular el promedio al final. */
+    if (sim->accesos_realizados == UINT64_MAX ||
+        accesos > UINT64_MAX - sim->suma_accesos) {
+        sim->motivo_fin = SIMULACION_ERROR;
+        return false;
+    }
     ++sim->accesos_realizados;
     sim->suma_accesos += accesos;
     if (sim->salida != NULL) {
         fprintf(sim->salida, "[t=%" PRIu64 "s] Acceso al archivo #%-3" PRIu64
-                " | posicion logica %" PRIu64 " KB -> bloque fisico %zu | %zu accesos\n",
-                segundo, archivo->id, posicion, fisico, accesos);
+                " | posicion logica %" PRIu64 " KB -> ",
+                segundo, archivo->id, posicion);
+        if (sim->configuracion.mecanismo == ASIGNACION_INDEXADA) {
+            fprintf(sim->salida, "bloque indice %zu (%zu indices recorridos) -> ",
+                    bloque_indice, accesos - 1);
+        }
+        fprintf(sim->salida, "bloque fisico %zu | %zu accesos\n", fisico, accesos);
     }
     return true;
 }
@@ -263,12 +286,17 @@ bool simulador_inicializar(Simulador *sim, Disco *disco,
                           uint64_t semilla, FILE *salida) {
     if (sim == NULL || disco == NULL || disco->ocupados == NULL ||
         configuracion == NULL || sim->disco != NULL || sim->archivos != NULL ||
+        configuracion->tamano_disco_mb == 0 ||
+        configuracion->tamano_disco_mb > DISCO_MAX_MB ||
+        configuracion->tamano_bloque_kb == 0 ||
         configuracion->tamano_min_archivo_kb == 0 ||
         configuracion->tamano_min_archivo_kb > configuracion->tamano_max_archivo_kb ||
         configuracion->mecanismo < ASIGNACION_CONTIGUA ||
         configuracion->mecanismo > ASIGNACION_INDEXADA ||
         disco->tamano_bloque_kb != configuracion->tamano_bloque_kb ||
-        disco->capacidad_kb / 1024 != configuracion->tamano_disco_mb) {
+        disco->capacidad_kb != configuracion->tamano_disco_mb * KB_POR_MB ||
+        configuracion->tamano_bloque_kb > disco->capacidad_kb ||
+        configuracion->tamano_max_archivo_kb > disco->capacidad_kb) {
         return false;
     }
     *sim = (Simulador){
@@ -315,7 +343,7 @@ bool simulador_procesar_segundo(Simulador *sim, uint64_t segundo) {
     return true;
 }
 
-/* En ejecucion normal esperamos un segundo real por cada segundo simulado. */
+/* El reloj monotono evita acumular el tiempo de procesamiento en cada pausa. */
 bool simulador_ejecutar(Simulador *sim) {
     if (sim == NULL || sim->disco == NULL || sim->motivo_fin != SIMULACION_EN_CURSO) {
         return false;
@@ -324,15 +352,25 @@ bool simulador_ejecutar(Simulador *sim) {
         fputs("\nIniciando simulacion (tiempo real)...\n", sim->salida);
         fflush(sim->salida);
     }
+    struct timespec siguiente;
+    if (clock_gettime(CLOCK_MONOTONIC, &siguiente) == -1) {
+        sim->motivo_fin = SIMULACION_ERROR;
+        return false;
+    }
+
     while (sim->motivo_fin == SIMULACION_EN_CURSO) {
-        /* nanosleep realiza la pausa; EINTR significa que fue interrumpida. */
-        struct timespec espera = { .tv_sec = 1, .tv_nsec = 0 };
-        while (nanosleep(&espera, &espera) == -1) {
-            if (errno != EINTR) {
-                sim->motivo_fin = SIMULACION_ERROR;
-                return false;
-            }
+        /* Cada vencimiento se fija respecto al anterior, no al fin del evento. */
+        ++siguiente.tv_sec;
+        int error;
+        do {
+            error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME,
+                                    &siguiente, NULL);
+        } while (error == EINTR);
+        if (error != 0) {
+            sim->motivo_fin = SIMULACION_ERROR;
+            return false;
         }
+
         if (sim->ultimo_segundo == UINT64_MAX) {
             sim->motivo_fin = SIMULACION_ERROR;
             return false;
@@ -361,22 +399,30 @@ void simulador_mostrar_estadisticas(const Simulador *sim) {
                          100.0 * (double)ocupados / (double)sim->disco->cantidad_bloques;
     double promedio = sim->accesos_realizados == 0 ? 0.0 :
                       (double)sim->suma_accesos / (double)sim->accesos_realizados;
+    uint64_t ocupados_kb = (uint64_t)ocupados * sim->disco->tamano_bloque_kb;
+    size_t mayor_tramo = sim->disco->bloques_libres - sim->fragmentacion_actual;
     fprintf(sim->salida, "\n===== ESTADISTICAS FINALES =====\n"
             "Motivo de termino: %s\n"
             "Tiempo simulado: %" PRIu64 " segundos\n"
             "Disco: %zu ocupados, %zu libres, %zu totales (%.2f%% usado)\n"
+            "Espacio: %" PRIu64 " KB ocupados, %" PRIu64 " KB libres, "
+            "%" PRIu64 " KB no asignables\n"
             "Archivos creados: %" PRIu64 "\n"
             "Archivos eliminados: %" PRIu64 "\n"
             "Archivos activos: %zu\n"
-            "Fragmentacion externa: %zu bloques (%.2f KB)\n"
+            "Fragmentacion externa: %zu bloques (%" PRIu64 " KB)\n"
+            "Mayor tramo libre: %zu bloques\n"
             "Accesos realizados: %" PRIu64 "\n"
-            "Promedio de accesos por consulta: %.2f\n",
+            "Total de accesos a bloques: %" PRIu64 "\n"
+            "Promedio de accesos por consulta: %.2f%s\n",
             motivo, sim->ultimo_segundo,
             ocupados, sim->disco->bloques_libres, sim->disco->cantidad_bloques,
-            utilizacion, sim->creados, sim->eliminados, sim->cantidad_activos,
+            utilizacion, ocupados_kb, disco_espacio_libre_kb(sim->disco),
+            sim->disco->sobrante_kb, sim->creados, sim->eliminados, sim->cantidad_activos,
             sim->fragmentacion_actual,
-            (double)sim->fragmentacion_actual * (double)sim->disco->tamano_bloque_kb,
-            sim->accesos_realizados, promedio);
+            (uint64_t)sim->fragmentacion_actual * sim->disco->tamano_bloque_kb,
+            mayor_tramo, sim->accesos_realizados, sim->suma_accesos, promedio,
+            sim->accesos_realizados == 0 ? " (sin consultas)" : "");
 }
 
 /* Limpiar archivos activos, su memoria y el arreglo de archivos. */

@@ -11,6 +11,10 @@
 #include "enlazada.h"
 #include "indexada.h"
 
+/* Las pruebas ejecutan operaciones dentro de assert; no desactivarlas. */
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -62,7 +66,7 @@ static void verificar_acceso(const Simulador *sim, const Archivo *archivo,
             indice_dato = (size_t)(posicion_kb / bloque_kb);
             resultado = indexada_acceder(sim->disco, archivo, posicion_kb,
                                           &fisico, &accesos);
-            assert(accesos == 2);
+            assert(accesos == indice_dato / (bloque_kb * 256 - 1) + 2);
             break;
     }
     assert(resultado);
@@ -101,7 +105,7 @@ static void verificar_estado(const Simulador *sim) {
             datos_esperados = techo(archivo->tamano_kb, bloque_kb);
             if (sim->configuracion.mecanismo == ASIGNACION_INDEXADA) {
                 indices_esperados = techo(datos_esperados,
-                                          bloque_kb * 1024 / INDEXADA_BYTES_PUNTERO);
+                                          bloque_kb * 256 - 1);
             }
         }
         assert(archivo->cantidad_bloques_datos == datos_esperados);
@@ -150,16 +154,18 @@ static void verificar_estadisticas(const Simulador *sim) {
 }
 
 /* Simular hasta llenarse o fragmentarse, despues liberar todo el disco. */
-static void probar_ciclo_completo(MecanismoAsignacion mecanismo, uint64_t semilla) {
+static void probar_ciclo_completo(MecanismoAsignacion mecanismo, uint64_t semilla,
+                                  bool indices_multiples) {
     Disco disco = {0};
-    assert(disco_inicializar(&disco, 1, 4));
     Configuracion configuracion = {
-        .tamano_disco_mb = 1,
-        .tamano_bloque_kb = 4,
+        .tamano_disco_mb = indices_multiples ? 16 : 1,
+        .tamano_bloque_kb = indices_multiples ? 1 : 4,
         .mecanismo = mecanismo,
-        .tamano_min_archivo_kb = 4,
-        .tamano_max_archivo_kb = 24
+        .tamano_min_archivo_kb = indices_multiples ? 300 : 4,
+        .tamano_max_archivo_kb = indices_multiples ? 650 : 24
     };
+    assert(disco_inicializar(&disco, configuracion.tamano_disco_mb,
+                             configuracion.tamano_bloque_kb));
     Simulador sim = {0};
     assert(simulador_inicializar(&sim, &disco, &configuracion, semilla, NULL));
 
@@ -191,9 +197,10 @@ static void probar_ciclo_completo(MecanismoAsignacion mecanismo, uint64_t semill
 /* Repetir las pruebas con cinco secuencias aleatorias fijas por mecanismo. */
 int main(void) {
     for (uint64_t semilla = 1; semilla <= 5; ++semilla) {
-        probar_ciclo_completo(ASIGNACION_CONTIGUA, semilla);
-        probar_ciclo_completo(ASIGNACION_ENLAZADA, semilla);
-        probar_ciclo_completo(ASIGNACION_INDEXADA, semilla);
+        probar_ciclo_completo(ASIGNACION_CONTIGUA, semilla, false);
+        probar_ciclo_completo(ASIGNACION_ENLAZADA, semilla, false);
+        probar_ciclo_completo(ASIGNACION_INDEXADA, semilla, false);
+        probar_ciclo_completo(ASIGNACION_INDEXADA, semilla, true);
     }
     puts("Pruebas de integracion de los tres mecanismos superadas.");
     return 0;

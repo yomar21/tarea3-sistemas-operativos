@@ -20,14 +20,16 @@ static bool indice_valido(const Disco *disco, size_t indice) {
 bool disco_inicializar(Disco *disco, uint64_t tamano_disco_mb,
                        uint64_t tamano_bloque_kb) {
     if (disco == NULL || disco->ocupados != NULL || tamano_disco_mb == 0 ||
-        tamano_disco_mb > UINT64_MAX / KB_POR_MB || tamano_bloque_kb == 0) {
+        tamano_disco_mb > DISCO_MAX_MB || tamano_bloque_kb == 0) {
         return false;
     }
 
     uint64_t capacidad_kb = tamano_disco_mb * KB_POR_MB;
     /* Ejemplo: 1024 KB / 4 KB por bloque = 256 bloques completos. */
     uint64_t cantidad = capacidad_kb / tamano_bloque_kb;
-    if (cantidad == 0 || cantidad > SIZE_MAX / sizeof(bool)) {
+    /* Las direcciones simuladas de 4 bytes deben poder identificar cada bloque. */
+    if (cantidad == 0 || cantidad > DISCO_MAX_BLOQUES ||
+        cantidad > SIZE_MAX / sizeof(bool)) {
         return false;
     }
 

@@ -1,5 +1,5 @@
 /*
- * DISCO.H - Describe las casillas de nuestro disco virtual.
+* DISCO.H - Describe las casillas de nuestro disco virtual.
  * Ninguna funcion escribe archivos reales en el computador.
  */
 
@@ -9,6 +9,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+/* Limites del modelo: capacidad en bytes y direcciones de 32 bits.
+ * UINT32_MAX queda reservado para representar el final de una cadena.
+ */
+#define DISCO_MAX_MB (UINT64_MAX / UINT64_C(1048576))
+#define DISCO_MAX_BLOQUES ((uint64_t)UINT32_MAX)
 
 /* Los campos se consultan desde otros modulos, pero solo disco.c los modifica. */
 typedef struct {
@@ -23,6 +29,7 @@ typedef struct {
 /*
  * Requiere un Disco inicializado con {0} o previamente destruido.
  * Usa 1 MB = 1024 KB y solo crea bloques completos, inicialmente libres.
+ * Respeta DISCO_MAX_MB y DISCO_MAX_BLOQUES para todos los mecanismos.
  * Devuelve false ante parametros invalidos, desbordamiento, falta de memoria
  * o un disco ya inicializado. En esos casos no modifica el disco.
  */

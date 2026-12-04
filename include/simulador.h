@@ -58,7 +58,8 @@ bool simulador_inicializar(Simulador *simulador, Disco *disco,
  */
 bool simulador_procesar_segundo(Simulador *simulador, uint64_t segundo);
 
-/* Ejecuta en tiempo real, aproximadamente un segundo entre cada tick.
+/* Ejecuta con CLOCK_MONOTONIC y vencimientos absolutos cada segundo.
+ * Evita acumular el procesamiento en las pausas; no garantiza tiempo real duro.
  * Devuelve false ante errores de reloj o internos.
  */
 bool simulador_ejecutar(Simulador *simulador);

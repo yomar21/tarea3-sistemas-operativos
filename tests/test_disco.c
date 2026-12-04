@@ -6,6 +6,10 @@
 
 #include "disco.h"
 
+/* Las pruebas ejecutan operaciones dentro de assert; no desactivarlas. */
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdio.h>
 
@@ -91,8 +95,16 @@ static void probar_sobrante_y_limites(void) {
     assert(!disco_inicializar(&disco, UINT64_MAX / 1024 + 1, 1));
     assert(disco.ocupados == NULL && disco.cantidad_bloques == 0);
 
+    /* Rechazar limites del modelo antes de intentar reservar RAM. */
+    assert(!disco_inicializar(&disco, DISCO_MAX_MB + 1, 1));
+    assert(!disco_inicializar(&disco, DISCO_MAX_MB + 1,
+                              (DISCO_MAX_MB + 1) * 1024));
+    /* 4194304 MB con bloques de 1 KB requeririan 2^32 bloques. */
+    assert(!disco_inicializar(&disco, UINT64_C(4194304), 1));
+    assert(disco.ocupados == NULL && disco.cantidad_bloques == 0);
+
     /* Capacidad grande representable con un unico bloque de metadatos. */
-    uint64_t maximo_mb = UINT64_MAX / 1024;
+    uint64_t maximo_mb = DISCO_MAX_MB;
     assert(disco_inicializar(&disco, maximo_mb, maximo_mb * 1024));
     assert(disco.cantidad_bloques == 1);
     assert(disco_espacio_libre_kb(&disco) == maximo_mb * 1024);

@@ -6,3 +6,6 @@
 *.o
 
 .DS_Store
+
+# Configuracion local del IDE.
+/.idea/

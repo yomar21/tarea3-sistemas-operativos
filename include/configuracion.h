@@ -29,6 +29,7 @@ typedef struct {
  * Solicita la configuracion por stdin y repite cada campo hasta validarlo.
  * Los tamanos son enteros positivos y se usa 1 MB = 1024 KB.
  * El bloque y los archivos deben caber en el disco; minimo <= maximo.
+ * Respeta los limites de capacidad y direccionamiento definidos en disco.h.
  * No se exige que los tamanos sean multiplos del bloque.
  * Devuelve false si recibe NULL, se termina la entrada o falla su lectura.
  * Solo modifica *configuracion cuando todos los campos son validos.
